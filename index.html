@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>極限門神 3D：點球大戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #060e1a;
+            font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+            touch-action: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .hidden-overlay {
+            display: none !important;
+            pointer-events: none !important;
+        }
+
+        /* Broadcast Top HUD */
+        .hud-bar {
+            background: linear-gradient(180deg, rgba(6, 15, 30, 0.9) 0%, rgba(10, 25, 49, 0.76) 100%);
+            border-bottom: 1.5px solid rgba(212, 175, 55, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .glass-panel {
+            background: rgba(8, 18, 34, 0.92);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1.5px solid rgba(212, 175, 55, 0.5);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
+            border: 2px solid #86efac;
+            box-shadow: 0 6px 0 #14532d, 0 12px 28px rgba(34, 197, 94, 0.42);
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+        }
+        .btn-primary:hover { filter: brightness(1.06); }
+        .btn-primary:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #14532d, 0 6px 12px rgba(34, 197, 94, 0.3);
+        }
+
+        .touch-btn {
+            background: rgba(15, 23, 42, 0.72);
+            border: 2px solid rgba(255, 255, 255, 0.28);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: #fff;
+            transition: transform 0.08s, background 0.08s;
+        }
+        .touch-btn:active, .touch-btn.active {
+            background: rgba(56, 189, 248, 0.9);
+            border-color: #e0f2fe;
+            color: #0f172a;
+            transform: scale(0.94);
+        }
+
+        .dive-btn {
+            background: linear-gradient(135deg, rgba(250, 204, 21, 0.95) 0%, rgba(217, 119, 6, 0.95) 100%);
+            border: 2px solid #fef08a;
+            box-shadow: 0 4px 0 #92400e, 0 8px 20px rgba(245, 158, 11, 0.45);
+            color: #0f172a;
+            transition: transform 0.08s, box-shadow 0.08s;
+        }
+        .dive-btn:active, .dive-btn.active {
+            transform: translateY(3px) scale(0.96);
+            box-shadow: 0 1px 0 #92400e;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.88); }
+            20% { opacity: 1; transform: translate(-50%, -18px) scale(1.1); }
+            100% { opacity: 0; transform: translate(-50%, -70px) scale(1); }
+        }
+        .floating-call {
+            position: fixed;
+            left: 50%;
+            top: 22%;
+            z-index: 25;
+            pointer-events: none;
+            font-weight: 900;
+            text-shadow: 0 4px 18px rgba(0, 0, 0, 0.95);
+            animation: floatUp 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            white-space: nowrap;
+        }
+
+        /* FIFA / World Cup TV Broadcast Scoreboard Style */
+        .wc-card {
+            background: linear-gradient(145deg, #0a1931 0%, #071224 55%, #060f1e 100%);
+            border: 2px solid rgba(212, 175, 55, 0.85);
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9), 0 0 42px rgba(212, 175, 55, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+        .wc-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -20%;
+            width: 45%;
+            height: 200%;
+            background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.09), transparent);
+            transform: rotate(22deg);
+            pointer-events: none;
+        }
+        .wc-header-bar {
+            background: linear-gradient(90deg, #b89020 0%, #ffd700 45%, #d4af37 100%);
+            color: #060f1e;
+            letter-spacing: 0.14em;
+        }
+        .wc-stat-tile {
+            background: rgba(15, 31, 56, 0.88);
+            border-left: 3px solid #d4af37;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            border-right: 1px solid rgba(255, 255, 255, 0.06);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .wc-skew { transform: skewX(-10deg); }
+        .wc-unskew { transform: skewX(10deg); }
+        .wc-btn {
+            background: linear-gradient(135deg, #ffd700 0%, #d4af37 100%);
+            color: #060f1e;
+            border: 2px solid #fff3b0;
+            box-shadow: 0 5px 0 #8a6b12, 0 12px 28px rgba(212, 175, 55, 0.4);
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+        }
+        .wc-btn:hover { filter: brightness(1.06); }
+        .wc-btn:active {
+            transform: skewX(-10deg) translateY(3px);
+            box-shadow: 0 2px 0 #8a6b12, 0 6px 12px rgba(212, 175, 55, 0.25);
+        }
+        .rating-shield {
+            width: 80px;
+            height: 90px;
+            clip-path: polygon(50% 0%, 96% 16%, 96% 66%, 50% 100%, 4% 66%, 4% 16%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 2.7rem;
+            line-height: 1;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+        }
+        .rating-S {
+            background: linear-gradient(145deg, #fff3b0 0%, #ffd700 45%, #b8860b 100%);
+            color: #060f1e;
+        }
+        .rating-A {
+            background: linear-gradient(145deg, #f8fafc 0%, #cbd5e1 50%, #64748b 100%);
+            color: #060f1e;
+        }
+        .rating-B {
+            background: linear-gradient(145deg, #fde68a 0%, #d97706 55%, #78350f 100%);
+            color: #ffffff;
+        }
+        .rating-C {
+            background: linear-gradient(145deg, #475569 0%, #334155 55%, #0f172a 100%);
+            color: #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Full-Viewport Three.js Canvas Container -->
+<div id="canvas-container"></div>
+
+<!-- Compact Horizontal Top Broadcast HUD Bar -->
+<div id="hud" class="fixed top-0 left-0 right-0 z-10 pointer-events-none hidden-overlay">
+    <div class="hud-bar w-full px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 sm:gap-5">
+            <div class="flex items-baseline gap-1.5">
+                <span class="text-[11px] font-bold text-amber-400 tracking-wider">回合</span>
+                <span id="hudRound" class="text-lg sm:text-xl font-black text-white">1</span>
+            </div>
+            <div class="h-5 w-px bg-slate-600/70"></div>
+            <div class="flex items-baseline gap-1.5">
+                <span class="text-[11px] font-bold text-slate-300 tracking-wider">分數</span>
+                <span id="hudScore" class="text-lg sm:text-xl font-black text-amber-300">0</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+                <span class="text-[11px] font-bold text-slate-300 tracking-wider">撲救</span>
+                <span id="hudSaves" class="text-lg sm:text-xl font-black text-emerald-400">0</span>
+            </div>
+            <div id="comboBadge" class="hidden bg-sky-500/90 border border-sky-200 text-white text-xs font-black px-2.5 py-0.5 rounded-full shadow">
+                連擊 x<span id="comboText">2</span>
+            </div>
+        </div>
+
+        <div id="shotTag" class="hidden md:flex items-center bg-slate-900/85 border border-amber-400/50 text-amber-200 text-xs font-black px-4 py-1 rounded-full tracking-wider">
+            ⚽ 準備射門
+        </div>
+
+        <div class="flex items-center gap-3">
+            <div id="hudLives" class="text-base sm:text-lg tracking-wider" title="剩餘生命">❤️❤️❤️</div>
+            <button id="muteBtn" type="button" class="pointer-events-auto bg-slate-800/80 hover:bg-slate-700 border border-slate-500/60 rounded-lg px-2.5 py-1 text-base text-white cursor-pointer transition" aria-label="切換音效">
+                <span id="muteIcon">🔊</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Bottom Mobile / Touch Controls -->
+<div id="touchControls" class="fixed bottom-4 left-4 right-4 flex justify-between items-end pointer-events-none z-10 hidden-overlay">
+    <button id="btnLeft" type="button" class="touch-btn pointer-events-auto w-16 h-16 sm:w-20 sm:h-16 rounded-2xl flex items-center justify-center text-2xl font-black shadow-lg cursor-pointer" aria-label="向左移動">◀</button>
+    <button id="btnDive" type="button" class="dive-btn pointer-events-auto px-8 h-16 rounded-2xl flex items-center gap-2 font-black shadow-xl cursor-pointer" aria-label="飛撲">
+        <span class="text-2xl leading-none">🧤</span>
+        <span class="text-base sm:text-lg tracking-wider">飛撲</span>
+    </button>
+    <button id="btnRight" type="button" class="touch-btn pointer-events-auto w-16 h-16 sm:w-20 sm:h-16 rounded-2xl flex items-center justify-center text-2xl font-black shadow-lg cursor-pointer" aria-label="向右移動">▶</button>
+</div>
+
+<!-- Widescreen Start Screen Overlay -->
+<div id="startScreen" class="fixed inset-0 flex items-center justify-center p-4 z-30 bg-slate-950/55 backdrop-blur-[2px] pointer-events-auto">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 w-full max-w-2xl text-white">
+        <div class="flex flex-col md:flex-row items-center gap-6">
+            <div class="flex-1 text-center md:text-left">
+                <div class="inline-block bg-amber-400/15 border border-amber-400/60 text-amber-300 text-xs font-black px-3 py-1 rounded-full tracking-widest mb-3">
+                    3D 橫幅寬螢幕 • 夜場點球對決
+                </div>
+                <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white mb-1">
+                    極限門神 3D
+                </h1>
+                <p class="text-xl font-black text-amber-400 tracking-widest mb-4">點球大戰</p>
+                <div class="inline-flex items-center gap-3 bg-slate-900/85 border border-slate-700/80 rounded-2xl py-2 px-4">
+                    <span class="text-xs text-slate-300 font-bold">🏆 歷史最高分</span>
+                    <span id="startBestScore" class="text-xl font-black text-amber-400">0</span>
+                </div>
+            </div>
+
+            <div class="flex-1 w-full">
+                <div class="text-left bg-slate-900/80 border border-slate-700/70 rounded-2xl p-4 mb-5 text-xs sm:text-sm text-slate-200 space-y-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-slate-700 text-sky-300 font-black px-2 py-0.5 rounded shrink-0">← → / A D</span>
+                        <span>左右移動守門員（或直接拖曳畫面）</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="bg-slate-700 text-amber-300 font-black px-2 py-0.5 rounded shrink-0">空白 / ↑ / W</span>
+                        <span>往移動方向飛撲攔截（靜止時撲向球側）</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-amber-300 font-bold shrink-0">⚽ 5 種球路</span>
+                        <span>直球、香蕉弧線、勁射火球、挑射、黃金球</span>
+                    </div>
+                </div>
+
+                <button id="startBtn" type="button" onclick="window.startGame()" class="btn-primary w-full py-3.5 rounded-2xl text-xl font-black text-white tracking-wider cursor-pointer">
+                    開始遊戲
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- FIFA / World Cup TV Broadcast Scoreboard Result Screen -->
+<div id="gameOverScreen" class="fixed inset-0 flex items-center justify-center p-4 z-30 bg-slate-950/75 backdrop-blur-sm hidden-overlay">
+    <div class="wc-card rounded-2xl w-full max-w-2xl text-white">
+        <!-- Gold Broadcast Header -->
+        <div class="wc-header-bar px-5 py-2 flex justify-between items-center font-black text-xs sm:text-sm">
+            <span>FULL TIME • 賽後數據統計</span>
+            <span id="wcRoundTag" class="bg-slate-950/20 px-2.5 py-0.5 rounded text-[11px]">ROUND 1</span>
+        </div>
+
+        <div class="p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row items-center gap-5 mb-5">
+                <!-- Rating Shield & Title -->
+                <div class="flex items-center gap-4 flex-1 w-full">
+                    <div id="ratingShield" class="rating-shield rating-C shrink-0">C</div>
+                    <div class="text-left flex-1 min-w-0">
+                        <div class="text-[11px] font-bold text-amber-300/90 tracking-widest uppercase">
+                            Match Performance
+                        </div>
+                        <h2 id="rankTitle" class="text-2xl sm:text-3xl font-black text-white tracking-tight truncate">
+                            眼神防守大師
+                        </h2>
+                        <div class="flex items-center gap-2 mt-1">
+                            <span class="text-xs text-slate-300 font-bold">終場判定</span>
+                            <span id="newRecordBanner" class="hidden bg-amber-400 text-slate-950 font-black text-[10px] px-2 py-0.5 rounded-sm tracking-wider">
+                                NEW RECORD
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Animated Gold Save Rate Progress Bar -->
+                <div class="w-full sm:w-56 bg-slate-950/65 border border-slate-700/70 rounded-xl p-3">
+                    <div class="flex justify-between items-baseline mb-1.5">
+                        <span class="text-[11px] font-bold text-slate-300 tracking-wider">撲救率</span>
+                        <span id="finalSaveRate" class="text-lg font-black text-amber-300">0%</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="saveRateBar" class="h-full rounded-full transition-all duration-700 ease-out"
+                             style="width: 0%; background: linear-gradient(90deg, #b89020 0%, #ffd700 60%, #fff3b0 100%);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6-Column Match Statistics -->
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5 mb-5">
+                <div class="wc-stat-tile p-2.5 text-center rounded-r-md">
+                    <div class="text-[10px] text-slate-400 font-bold tracking-wider">撲救數</div>
+                    <div id="finalSaves" class="text-xl font-black text-emerald-400 mt-0.5">0</div>
+                </div>
+                <div class="wc-stat-tile p-2.5 text-center rounded-r-md">
+                    <div class="text-[10px] text-slate-400 font-bold tracking-wider">失球數</div>
+                    <div id="finalConceded" class="text-xl font-black text-rose-400 mt-0.5">0</div>
+                </div>
+                <div class="wc-stat-tile p-2.5 text-center rounded-r-md">
+                    <div class="text-[10px] text-slate-400 font-bold tracking-wider">最高連擊</div>
+                    <div id="finalMaxCombo" class="text-xl font-black text-sky-400 mt-0.5">0</div>
+                </div>
+                <div class="wc-stat-tile p-2.5 text-center rounded-r-md">
+                    <div class="text-[10px] text-slate-400 font-bold tracking-wider">面對射門</div>
+                    <div id="finalTotalShots" class="text-xl font-black text-white mt-0.5">0</div>
+                </div>
+                <div class="wc-stat-tile p-2.5 text-center rounded-r-md">
+                    <div class="text-[10px] text-amber-300/90 font-bold tracking-wider">本場得分</div>
+                    <div id="finalScore" class="text-xl font-black text-amber-400 mt-0.5">0</div>
+                </div>
+                <div class="wc-stat-tile p-2.5 text-center rounded-r-md">
+                    <div class="text-[10px] text-slate-400 font-bold tracking-wider">歷史最高分</div>
+                    <div id="finalBest" class="text-xl font-black text-yellow-200 mt-0.5">0</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <span class="text-xs text-slate-400 font-bold tracking-wider order-2 sm:order-1">
+                    按空白鍵 / Enter 快速再戰
+                </span>
+                <button id="restartBtn" type="button" onclick="window.startGame()" class="wc-btn wc-skew w-full sm:w-64 py-3 rounded-lg text-lg font-black tracking-widest cursor-pointer order-1 sm:order-2">
+                    <span class="wc-unskew inline-block">再戰一場</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    'use strict';
+
+    // ---------------------------------------------------------
+    // 1. Safe Web Audio API Synthesizer
+    // ---------------------------------------------------------
+    class SoundFX {
+        constructor() {
+            this.ctx = null;
+            this.muted = false;
+        }
+        init() {
+            try {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            } catch (e) {}
+        }
+        toggleMute() {
+            this.muted = !this.muted;
+            const icon = document.getElementById('muteIcon');
+            if (icon) icon.textContent = this.muted ? '🔇' : '🔊';
+        }
+        tone(freq, type, dur, vol = 0.12, endFreq = null) {
+            if (this.muted || !this.ctx) return;
+            try {
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (endFreq !== null) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+                }
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + dur);
+            } catch (e) {}
+        }
+        noise(dur, freq, type, vol) {
+            if (this.muted || !this.ctx) return;
+            try {
+                const now = this.ctx.currentTime;
+                const len = Math.floor(this.ctx.sampleRate * dur);
+                const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < len; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+                }
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                const f = this.ctx.createBiquadFilter();
+                f.type = type;
+                f.frequency.value = freq;
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                src.connect(f);
+                f.connect(g);
+                g.connect(this.ctx.destination);
+                src.start(now);
+            } catch (e) {}
+        }
+        playWhistle() {
+            this.tone(2680, 'sine', 0.16, 0.08, 2550);
+            setTimeout(() => this.tone(2820, 'sine', 0.22, 0.08, 2650), 170);
+        }
+        playKick(isPower = false) {
+            this.tone(isPower ? 140 : 185, 'triangle', 0.13, isPower ? 0.32 : 0.24, 42);
+            this.noise(0.09, isPower ? 900 : 1200, 'lowpass', isPower ? 0.22 : 0.14);
+        }
+        playSave(isGolden = false) {
+            this.tone(290, 'square', 0.07, 0.16, 80);
+            this.noise(0.5, 1600, 'bandpass', 0.14);
+            if (isGolden) {
+                [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 'triangle', 0.22, 0.1), i * 50));
+            } else {
+                this.tone(587, 'sine', 0.16, 0.12, 880);
+            }
+        }
+        playGoalConceded() {
+            this.noise(0.6, 420, 'lowpass', 0.18);
+            this.tone(210, 'sawtooth', 0.3, 0.15, 95);
+        }
+        playDive() {
+            this.noise(0.18, 800, 'bandpass', 0.12);
+        }
+    }
+    const sfx = new SoundFX();
+
+    // ---------------------------------------------------------
+    // 2. Coordinate System (Screen-Aligned, Zero Inversion)
+    //    Camera at (0, 2.2, 6.2) looking toward (0, 1.3, -12).
+    //    - Screen LEFT  = -X (decreasing gkX, diveDir = -1, rotation.z = +1.05)
+    //    - Screen RIGHT = +X (increasing gkX, diveDir = +1, rotation.z = -1.05)
+    // ---------------------------------------------------------
+    const BEST_SCORE_KEY = 'gk3d_best_score_v1';
+    const BEST_SAVES_KEY = 'gk3d_best_saves_v1';
+    let bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10);
+    let bestSaves = parseInt(localStorage.getItem(BEST_SAVES_KEY) || '0', 10);
+
+    const GOAL_W = 8.4;
+    const GOAL_H = 2.75;
+    const GOAL_Z = 0;
+    const PENALTY_Z = -11.4;
+    const GK_BOUND_X = GOAL_W / 2 - 0.65;
+
+    let state = 'START'; // START, PLAYING, GAMEOVER
+    let score = 0;
+    let saves = 0;
+    let conceded = 0;
+    let totalShots = 0;
+    let round = 1;
+    let combo = 0;
+    let maxCombo = 0;
+    let lives = 3;
+    let phase = 'IDLE'; // IDLE, RUNUP, FLIGHT
+    let phaseTimer = 0;
+    let shakeTime = 0;
+    let shakeMag = 0;
+    let lastTime = 0;
+
+    const keys = { left: false, right: false };
+    let pointerDragging = false;
+    let pointerLastX = 0;
+
+    // Goalkeeper state (gkX maps directly to Three.js position.x)
+    const keeperState = {
+        x: 0,
+        vx: 0,
+        diveTimer: 0,
+        diveDuration: 0.42,
+        diveCooldown: 0,
+        diveDir: 0 // -1 = Screen LEFT (-X), +1 = Screen RIGHT (+X)
+    };
+
+    let shot = null;
+    let nextShotType = 'normal';
+
+    // DOM elements
+    const hudEl = document.getElementById('hud');
+    const touchControlsEl = document.getElementById('touchControls');
+    const startScreenEl = document.getElementById('startScreen');
+    const gameOverScreenEl = document.getElementById('gameOverScreen');
+    const hudRound = document.getElementById('hudRound');
+    const hudScore = document.getElementById('hudScore');
+    const hudSaves = document.getElementById('hudSaves');
+    const hudLives = document.getElementById('hudLives');
+    const comboBadge = document.getElementById('comboBadge');
+    const comboText = document.getElementById('comboText');
+    const shotTag = document.getElementById('shotTag');
+
+    document.getElementById('startBestScore').textContent = bestScore.toLocaleString();
+
+    function spawnCallout(text, color = '#facc15', sizeClass = 'text-2xl sm:text-3xl') {
+        const el = document.createElement('div');
+        el.className = `floating-call ${sizeClass}`;
+        el.style.color = color;
+        el.textContent = text;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 1100);
+    }
+
+    function updateHUD() {
+        hudRound.textContent = round;
+        hudScore.textContent = Math.floor(score).toLocaleString();
+        hudSaves.textContent = saves;
+        hudLives.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+        if (combo >= 2) {
+            comboBadge.classList.remove('hidden');
+            comboText.textContent = combo;
+        } else {
+            comboBadge.classList.add('hidden');
+        }
+    }
+
+    // ---------------------------------------------------------
+    // 3. Three.js Night Stadium Scene
+    // ---------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    let scene, camera, renderer, striker, keeper, ballMesh;
+    let normalBallMat, goldenBallMat, powerBallMat;
+    const trailMeshes = [];
+    const trailHistory = [];
+    const ballRadius = 0.24;
+    const camBasePos = new THREE.Vector3(0, 2.2, 6.2);
+
+    function initThree() {
+        if (typeof THREE === 'undefined') return false;
+        if (renderer) return true;
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x06101e);
+        scene.fog = new THREE.FogExp2(0x06101e, 0.015);
+
+        camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 140);
+        camera.position.copy(camBasePos);
+        camera.lookAt(0, 1.3, -12);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        scene.add(new THREE.HemisphereLight(0x93c5fd, 0x064e3b, 0.72));
+
+        const floodLeft = new THREE.DirectionalLight(0xe0f2fe, 1.0);
+        floodLeft.position.set(-16, 22, -16);
+        floodLeft.castShadow = true;
+        floodLeft.shadow.mapSize.width = 1024;
+        floodLeft.shadow.mapSize.height = 1024;
+        const d = 18;
+        floodLeft.shadow.camera.left = -d;
+        floodLeft.shadow.camera.right = d;
+        floodLeft.shadow.camera.top = d;
+        floodLeft.shadow.camera.bottom = -d;
+        scene.add(floodLeft);
+
+        const floodRight = new THREE.DirectionalLight(0xfef3c7, 0.6);
+        floodRight.position.set(16, 18, -12);
+        scene.add(floodRight);
+
+        // Procedural striped grass texture
+        const gc = document.createElement('canvas');
+        gc.width = 512; gc.height = 512;
+        const gg = gc.getContext('2d');
+        for (let i = 0; i < 8; i++) {
+            gg.fillStyle = i % 2 === 0 ? '#166534' : '#15803d';
+            gg.fillRect(0, i * 64, 512, 64);
+        }
+        for (let i = 0; i < 1600; i++) {
+            gg.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+            gg.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+        }
+        const grassTex = new THREE.CanvasTexture(gc);
+        grassTex.wrapS = THREE.RepeatWrapping;
+        grassTex.wrapT = THREE.RepeatWrapping;
+        grassTex.repeat.set(4, 5);
+
+        const pitch = new THREE.Mesh(
+            new THREE.PlaneGeometry(72, 74),
+            new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.9, metalness: 0.02 })
+        );
+        pitch.rotation.x = -Math.PI / 2;
+        pitch.position.set(0, 0, -18);
+        pitch.receiveShadow = true;
+        scene.add(pitch);
+
+        // Pitch white markings
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+        function addLine(w, len, x, z) {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), lineMat);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x, 0.015, z);
+            scene.add(m);
+        }
+        addLine(52, 0.14, 0, GOAL_Z);
+        addLine(22, 0.12, 0, -16.5);
+        addLine(0.12, 16.5, -11, -8.25);
+        addLine(0.12, 16.5, 11, -8.25);
+        addLine(12, 0.1, 0, -5.5);
+        addLine(0.1, 5.5, -6, -2.75);
+        addLine(0.1, 5.5, 6, -2.75);
+
+        const pSpot = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), lineMat);
+        pSpot.rotation.x = -Math.PI / 2;
+        pSpot.position.set(0, 0.018, PENALTY_Z);
+        scene.add(pSpot);
+
+        // 3D Goalposts, Crossbar & Net
+        const postMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.35 });
+        const postR = 0.1;
+        const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(postR, postR, GOAL_H, 16), postMat);
+        leftPost.position.set(-GOAL_W / 2, GOAL_H / 2, GOAL_Z);
+        leftPost.castShadow = true;
+        scene.add(leftPost);
+
+        const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(postR, postR, GOAL_H, 16), postMat);
+        rightPost.position.set(GOAL_W / 2, GOAL_H / 2, GOAL_Z);
+        rightPost.castShadow = true;
+        scene.add(rightPost);
+
+        const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(postR, postR, GOAL_W + postR * 2, 16), postMat);
+        crossbar.rotation.z = Math.PI / 2;
+        crossbar.position.set(0, GOAL_H, GOAL_Z);
+        crossbar.castShadow = true;
+        scene.add(crossbar);
+
+        // Procedural Net
+        const nc = document.createElement('canvas');
+        nc.width = 128; nc.height = 128;
+        const ng = nc.getContext('2d');
+        ng.strokeStyle = 'rgba(241, 245, 249, 0.65)';
+        ng.lineWidth = 4;
+        for (let i = 0; i <= 128; i += 32) {
+            ng.beginPath(); ng.moveTo(i, 0); ng.lineTo(i, 128); ng.stroke();
+            ng.beginPath(); ng.moveTo(0, i); ng.lineTo(128, i); ng.stroke();
+        }
+        const netTex = new THREE.CanvasTexture(nc);
+        netTex.wrapS = THREE.RepeatWrapping;
+        netTex.wrapT = THREE.RepeatWrapping;
+        netTex.repeat.set(10, 3);
+        const netMat = new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, opacity: 0.45 });
+        const netDepth = 2.1;
+
+        const backNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_W, GOAL_H), netMat);
+        backNet.position.set(0, GOAL_H / 2, GOAL_Z + netDepth);
+        scene.add(backNet);
+        const topNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_W, netDepth), netMat);
+        topNet.rotation.x = Math.PI / 2;
+        topNet.position.set(0, GOAL_H, GOAL_Z + netDepth / 2);
+        scene.add(topNet);
+        const leftNet = new THREE.Mesh(new THREE.PlaneGeometry(netDepth, GOAL_H), netMat);
+        leftNet.rotation.y = Math.PI / 2;
+        leftNet.position.set(-GOAL_W / 2, GOAL_H / 2, GOAL_Z + netDepth / 2);
+        scene.add(leftNet);
+        const rightNet = new THREE.Mesh(new THREE.PlaneGeometry(netDepth, GOAL_H), netMat);
+        rightNet.rotation.y = Math.PI / 2;
+        rightNet.position.set(GOAL_W / 2, GOAL_H / 2, GOAL_Z + netDepth / 2);
+        scene.add(rightNet);
+
+        // Stadium Stands & Floodlights
+        const standMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+        const backStand = new THREE.Mesh(new THREE.BoxGeometry(74, 11, 6), standMat);
+        backStand.position.set(0, 5.5, -34);
+        scene.add(backStand);
+
+        const leftStand = new THREE.Mesh(new THREE.BoxGeometry(6, 9, 48), standMat);
+        leftStand.position.set(-30, 4.5, -16);
+        scene.add(leftStand);
+
+        const rightStand = new THREE.Mesh(new THREE.BoxGeometry(6, 9, 48), standMat);
+        rightStand.position.set(30, 4.5, -16);
+        scene.add(rightStand);
+
+        const adBoard = new THREE.Mesh(
+            new THREE.BoxGeometry(52, 1.15, 0.3),
+            new THREE.MeshBasicMaterial({ color: 0x0284c7 })
+        );
+        adBoard.position.set(0, 0.57, -29.5);
+        scene.add(adBoard);
+
+        function addTower(x, z) {
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.25, 18, 8),
+                new THREE.MeshStandardMaterial({ color: 0x475569 })
+            );
+            pole.position.set(x, 9, z);
+            scene.add(pole);
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(3.8, 1.6, 0.5),
+                new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+            );
+            head.position.set(x, 18, z);
+            head.lookAt(0, 0, -5);
+            scene.add(head);
+        }
+        addTower(-24, -30);
+        addTower(24, -30);
+
+        // Crowd bokeh
+        const crowdGeo = new THREE.BufferGeometry();
+        const pts = [];
+        const cols = [];
+        const pal = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xf8fafc];
+        for (let i = 0; i < 340; i++) {
+            pts.push((Math.random() - 0.5) * 62, 2.0 + Math.random() * 8.0, -30.8);
+            const c = new THREE.Color(pal[Math.floor(Math.random() * pal.length)]);
+            cols.push(c.r, c.g, c.b);
+        }
+        crowdGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        crowdGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        scene.add(new THREE.Points(crowdGeo, new THREE.PointsMaterial({ size: 0.45, vertexColors: true, transparent: true, opacity: 0.72 })));
+
+        // Articulated Humanoid Builder
+        function buildHumanoid(jerseyColor, shortColor, gloveColor = null) {
+            const root = new THREE.Group();
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
+            const jerseyMat = new THREE.MeshStandardMaterial({ color: jerseyColor, roughness: 0.55 });
+            const shortMat = new THREE.MeshStandardMaterial({ color: shortColor, roughness: 0.7 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.9 });
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.28), jerseyMat);
+            torso.position.y = 1.24; torso.castShadow = true; root.add(torso);
+
+            const shorts = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 0.27), shortMat);
+            shorts.position.y = 0.82; shorts.castShadow = true; root.add(shorts);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), skinMat);
+            head.position.y = 1.82; head.castShadow = true; root.add(head);
+
+            const hair = new THREE.Mesh(new THREE.SphereGeometry(0.225, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+            hair.position.y = 1.84; root.add(hair);
+
+            const leftArmPivot = new THREE.Group();
+            leftArmPivot.position.set(-0.36, 1.54, 0);
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), jerseyMat);
+            leftArm.position.y = -0.26; leftArm.castShadow = true; leftArmPivot.add(leftArm);
+            if (gloveColor !== null) {
+                const g = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), new THREE.MeshStandardMaterial({ color: gloveColor, roughness: 0.3 }));
+                g.position.y = -0.62; leftArmPivot.add(g);
+            }
+            root.add(leftArmPivot);
+
+            const rightArmPivot = new THREE.Group();
+            rightArmPivot.position.set(0.36, 1.54, 0);
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), jerseyMat);
+            rightArm.position.y = -0.26; rightArm.castShadow = true; rightArmPivot.add(rightArm);
+            if (gloveColor !== null) {
+                const g = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), new THREE.MeshStandardMaterial({ color: gloveColor, roughness: 0.3 }));
+                g.position.y = -0.62; rightArmPivot.add(g);
+            }
+            root.add(rightArmPivot);
+
+            const leftLegPivot = new THREE.Group();
+            leftLegPivot.position.set(-0.16, 0.72, 0);
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.66, 0.19), skinMat);
+            leftLeg.position.y = -0.33; leftLeg.castShadow = true; leftLegPivot.add(leftLeg);
+            const leftBoot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.3), shoeMat);
+            leftBoot.position.set(0, -0.68, 0.06); leftLegPivot.add(leftBoot);
+            root.add(leftLegPivot);
+
+            const rightLegPivot = new THREE.Group();
+            rightLegPivot.position.set(0.16, 0.72, 0);
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.66, 0.19), skinMat);
+            rightLeg.position.y = -0.33; rightLeg.castShadow = true; rightLegPivot.add(rightLeg);
+            const rightBoot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.3), shoeMat);
+            rightBoot.position.set(0, -0.68, 0.06); rightLegPivot.add(rightBoot);
+            root.add(rightLegPivot);
+
+            root.userData = { leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, torso };
+            return root;
+        }
+
+        // Striker at penalty spot facing toward goal (+Z)
+        striker = buildHumanoid(0xdc2626, 0xffffff, null);
+        striker.rotation.y = 0;
+        striker.position.set(-0.5, 0, PENALTY_Z - 3.2);
+        scene.add(striker);
+
+        // Keeper on goal line facing striker (-Z, seen from behind with screen-aligned X & rotation.z)
+        keeper = buildHumanoid(0x06b6d4, 0x0f172a, 0xfacc15);
+        keeper.rotation.y = 0;
+        keeper.position.set(0, 0, GOAL_Z - 0.55);
+        keeper.userData.leftArmPivot.rotation.z = -0.55;
+        keeper.userData.rightArmPivot.rotation.z = 0.55;
+        scene.add(keeper);
+
+        // Soccer Ball Textures
+        function createBallTex(isGolden) {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 128;
+            const g = c.getContext('2d');
+            g.fillStyle = isGolden ? '#facc15' : '#f8fafc';
+            g.fillRect(0, 0, 256, 128);
+            g.fillStyle = isGolden ? '#b45309' : '#0f172a';
+            const spots = [[40, 32], [110, 26], [190, 34], [75, 86], [155, 82], [230, 88]];
+            for (const [sx, sy] of spots) {
+                g.beginPath(); g.arc(sx, sy, 14, 0, Math.PI * 2); g.fill();
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        normalBallMat = new THREE.MeshStandardMaterial({ map: createBallTex(false), roughness: 0.35 });
+        goldenBallMat = new THREE.MeshStandardMaterial({
+            map: createBallTex(true),
+            emissive: 0xd97706,
+            emissiveIntensity: 0.45,
+            roughness: 0.2,
+            metalness: 0.55
+        });
+        powerBallMat = new THREE.MeshStandardMaterial({
+            color: 0xfb923c,
+            emissive: 0xef4444,
+            emissiveIntensity: 0.65,
+            roughness: 0.25
+        });
+
+        ballMesh = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 24, 20), normalBallMat);
+        ballMesh.position.set(0, ballRadius, PENALTY_Z);
+        ballMesh.castShadow = true;
+        scene.add(ballMesh);
+
+        // Ball Trail Meshes
+        for (let i = 0; i < 8; i++) {
+            const tm = new THREE.Mesh(
+                new THREE.SphereGeometry(ballRadius * (0.9 - i * 0.08), 10, 8),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
+            );
+            scene.add(tm);
+            trailMeshes.push(tm);
+        }
+
+        window.addEventListener('resize', onResize);
+        return true;
+    }
+
+    function onResize() {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // ---------------------------------------------------------
+    // 4. Core Game Flow & Global Start Function
+    // ---------------------------------------------------------
+    const SHOT_LABELS = {
+        normal: '⚽ 直球射門',
+        curve: '🌀 香蕉弧線球',
+        power: '🔥 勁射火球',
+        chip: '🌈 高吊挑射',
+        golden: '✨ 黃金足球 (雙倍分)'
+    };
+
+    function resetPositions() {
+        keeperState.x = 0;
+        keeperState.vx = 0;
+        keeperState.diveTimer = 0;
+        keeperState.diveCooldown = 0;
+        keeperState.diveDir = 0;
+        if (keeper) {
+            keeper.position.set(0, 0, GOAL_Z - 0.55);
+            keeper.rotation.set(0, 0, 0);
+            keeper.userData.leftArmPivot.rotation.z = -0.55;
+            keeper.userData.rightArmPivot.rotation.z = 0.55;
+        }
+        if (striker) {
+            striker.position.set(-0.5, 0, PENALTY_Z - 3.2);
+            striker.userData.leftLegPivot.rotation.x = 0;
+            striker.userData.rightLegPivot.rotation.x = 0;
+            striker.userData.leftArmPivot.rotation.x = 0;
+            striker.userData.rightArmPivot.rotation.x = 0;
+        }
+        if (ballMesh) {
+            ballMesh.position.set(0, ballRadius, PENALTY_Z);
+            ballMesh.material = normalBallMat;
+            ballMesh.rotation.set(0, 0, 0);
+        }
+        trailHistory.length = 0;
+        for (const tm of trailMeshes) tm.material.opacity = 0;
+    }
+
+    function prepareNextShot() {
+        const roll = Math.random();
+        const diff = Math.min(1, (round - 1) * 0.14);
+        if (roll < 0.14) nextShotType = 'golden';
+        else if (roll < 0.34 + diff * 0.1) nextShotType = 'power';
+        else if (roll < 0.58 + diff * 0.12) nextShotType = 'curve';
+        else if (roll < 0.76 + diff * 0.04) nextShotType = 'chip';
+        else nextShotType = 'normal';
+
+        if (shotTag) shotTag.textContent = SHOT_LABELS[nextShotType];
+        if (ballMesh) {
+            ballMesh.position.set(0, ballRadius, PENALTY_Z);
+            ballMesh.material = nextShotType === 'golden' ? goldenBallMat : (nextShotType === 'power' ? powerBallMat : normalBallMat);
+        }
+        trailHistory.length = 0;
+        for (const tm of trailMeshes) tm.material.opacity = 0;
+
+        if (striker) {
+            striker.position.set(-0.5, 0, PENALTY_Z - 3.2);
+            striker.userData.leftLegPivot.rotation.x = 0;
+            striker.userData.rightLegPivot.rotation.x = 0;
+        }
+
+        phase = 'RUNUP';
+        phaseTimer = 0;
+    }
+
+    function launchShot() {
+        const type = nextShotType;
+        const targetX = (Math.random() - 0.5) * (GOAL_W - 1.25);
+        let targetY = 0.45 + Math.random() * (GOAL_H - 0.9);
+        if (type === 'chip') targetY = 1.65 + Math.random() * 0.75;
+
+        let duration = Math.max(0.58, 1.08 - (round - 1) * 0.055);
+        if (type === 'power') duration *= 0.76;
+        if (type === 'curve') duration *= 1.06;
+        if (type === 'chip') duration *= 1.18;
+
+        const curveAmount = type === 'curve'
+            ? (Math.random() < 0.5 ? -1 : 1) * (2.1 + Math.random() * 1.1)
+            : 0;
+        const arcHeight = type === 'chip' ? 2.6 : (type === 'power' ? 0.25 : 0.75);
+
+        shot = {
+            type,
+            startX: 0,
+            startY: ballRadius,
+            startZ: PENALTY_Z,
+            targetX,
+            targetY,
+            targetZ: GOAL_Z,
+            progress: 0,
+            duration,
+            curveAmount,
+            arcHeight,
+            resolved: false
+        };
+
+        phase = 'FLIGHT';
+        phaseTimer = 0;
+        sfx.playKick(type === 'power');
+        if (type === 'golden') spawnCallout('✨ 黃金足球！雙倍分數', '#fde047', 'text-xl sm:text-2xl');
+        else if (type === 'power') spawnCallout('🔥 勁射火球！', '#fb923c', 'text-xl sm:text-2xl');
+    }
+
+    function triggerDive() {
+        if (state !== 'PLAYING') return;
+        if (keeperState.diveTimer > 0 || keeperState.diveCooldown > 0) return;
+
+        // Strictly Screen-Aligned:
+        // Left  = -X -> diveDir = -1
+        // Right = +X -> diveDir = +1
+        let dir = 0;
+        if (keys.left && !keys.right) dir = -1;
+        else if (keys.right && !keys.left) dir = 1;
+        else if (shot && !shot.resolved && ballMesh) {
+            dir = ballMesh.position.x >= keeperState.x ? 1 : -1;
+        } else {
+            dir = keeperState.x >= 0 ? -1 : 1;
+        }
+
+        keeperState.diveDir = dir;
+        keeperState.diveTimer = keeperState.diveDuration;
+        keeperState.diveCooldown = 0.22;
+        sfx.playDive();
+    }
+
+    function finishMatch() {
+        state = 'GAMEOVER';
+        const fs = Math.floor(score);
+        let isNewRecord = false;
+        if (fs > bestScore) {
+            bestScore = fs;
+            localStorage.setItem(BEST_SCORE_KEY, bestScore.toString());
+            isNewRecord = true;
+        }
+        if (saves > bestSaves) {
+            bestSaves = saves;
+            localStorage.setItem(BEST_SAVES_KEY, bestSaves.toString());
+        }
+
+        const saveRate = totalShots > 0 ? Math.round((saves / totalShots) * 100) : 0;
+        let grade = 'C';
+        let title = '眼神防守大師';
+        if (saveRate >= 80 && fs >= 2200) { grade = 'S'; title = '世界盃金手套'; }
+        else if (saveRate >= 65 || fs >= 1400) { grade = 'A'; title = '鋼鐵守護神'; }
+        else if (saveRate >= 45 || saves >= 4) { grade = 'B'; title = '門線反應王'; }
+
+        document.getElementById('wcRoundTag').textContent = `ROUND ${round}`;
+        const shield = document.getElementById('ratingShield');
+        shield.className = `rating-shield rating-${grade} shrink-0`;
+        shield.textContent = grade;
+
+        document.getElementById('rankTitle').textContent = title;
+        document.getElementById('newRecordBanner').classList.toggle('hidden', !isNewRecord);
+        document.getElementById('finalSaveRate').textContent = `${saveRate}%`;
+        document.getElementById('finalSaves').textContent = saves;
+        document.getElementById('finalConceded').textContent = conceded;
+        document.getElementById('finalMaxCombo').textContent = maxCombo;
+        document.getElementById('finalTotalShots').textContent = totalShots;
+        document.getElementById('finalScore').textContent = fs.toLocaleString();
+        document.getElementById('finalBest').textContent = bestScore.toLocaleString();
+        document.getElementById('startBestScore').textContent = bestScore.toLocaleString();
+
+        const bar = document.getElementById('saveRateBar');
+        bar.style.width = '0%';
+        setTimeout(() => { bar.style.width = `${saveRate}%`; }, 60);
+
+        hudEl.classList.add('hidden-overlay');
+        touchControlsEl.classList.add('hidden-overlay');
+        gameOverScreenEl.classList.remove('hidden-overlay');
+    }
+
+    // Exposed globally for reliable onclick + addEventListener startup
+    window.startGame = function () {
+        try { sfx.init(); } catch (e) {}
+        if (!initThree()) return;
+
+        state = 'PLAYING';
+        score = 0;
+        saves = 0;
+        conceded = 0;
+        totalShots = 0;
+        round = 1;
+        combo = 0;
+        maxCombo = 0;
+        lives = 3;
+        shot = null;
+        shakeTime = 0;
+
+        resetPositions();
+        updateHUD();
+
+        startScreenEl.classList.add('hidden-overlay');
+        gameOverScreenEl.classList.add('hidden-overlay');
+        hudEl.classList.remove('hidden-overlay');
+        touchControlsEl.classList.remove('hidden-overlay');
+
+        try { sfx.playWhistle(); } catch (e) {}
+        prepareNextShot();
+    };
+
+    // ---------------------------------------------------------
+    // 5. Update Loop (Strictly Aligned Axes)
+    // ---------------------------------------------------------
+    function update(dt) {
+        if (!renderer) return;
+
+        if (state !== 'PLAYING') {
+            renderer.render(scene, camera);
+            return;
+        }
+
+        // Camera screen shake
+        if (shakeTime > 0) {
+            shakeTime = Math.max(0, shakeTime - dt);
+            camera.position.set(
+                camBasePos.x + (Math.random() - 0.5) * shakeMag,
+                camBasePos.y + (Math.random() - 0.5) * shakeMag,
+                camBasePos.z
+            );
+        } else {
+            camera.position.copy(camBasePos);
+        }
+        camera.lookAt(0, 1.3, -12);
+
+        // Goalkeeper Movement & Dive
+        if (keeperState.diveTimer > 0) {
+            keeperState.diveTimer = Math.max(0, keeperState.diveTimer - dt);
+            const diveSpeed = 7.4;
+            // diveDir = -1 moves toward -X (screen LEFT)
+            // diveDir = +1 moves toward +X (screen RIGHT)
+            keeperState.x += keeperState.diveDir * diveSpeed * dt;
+            keeperState.x = Math.max(-GK_BOUND_X, Math.min(GK_BOUND_X, keeperState.x));
+
+            const progress = 1 - keeperState.diveTimer / keeperState.diveDuration;
+            const leanAmount = Math.sin(progress * Math.PI);
+            // CRITICAL FIX:
+            // Diving LEFT  (diveDir = -1) -> rotation.z = +1.05 radians
+            // Diving RIGHT (diveDir = +1) -> rotation.z = -1.05 radians
+            keeper.rotation.z = -keeperState.diveDir * 1.05 * leanAmount;
+            keeper.position.y = Math.sin(progress * Math.PI) * 0.42;
+            keeper.userData.leftArmPivot.rotation.z = -1.25;
+            keeper.userData.rightArmPivot.rotation.z = 1.25;
+        } else {
+            if (keeperState.diveCooldown > 0) keeperState.diveCooldown = Math.max(0, keeperState.diveCooldown - dt);
+            let dir = 0;
+            if (keys.left) dir -= 1;  // -X (screen LEFT)
+            if (keys.right) dir += 1; // +X (screen RIGHT)
+            const moveSpeed = 6.2;
+            keeperState.vx += (dir * moveSpeed - keeperState.vx) * Math.min(1, dt * 14);
+            keeperState.x += keeperState.vx * dt;
+            keeperState.x = Math.max(-GK_BOUND_X, Math.min(GK_BOUND_X, keeperState.x));
+
+            // Subtle running tilt aligned with screen direction
+            keeper.rotation.z = -(keeperState.vx / moveSpeed) * 0.16;
+            keeper.position.y = Math.abs(Math.sin(performance.now() * 0.008)) * (Math.abs(keeperState.vx) > 0.5 ? 0.08 : 0.02);
+            keeper.userData.leftArmPivot.rotation.z = -0.55;
+            keeper.userData.rightArmPivot.rotation.z = 0.55;
+        }
+        keeper.position.x = keeperState.x;
+
+        // Phase Machine
+        if (phase === 'RUNUP') {
+            phaseTimer += dt;
+            const runDur = 0.72;
+            const p = Math.min(1, phaseTimer / runDur);
+            striker.position.set(-0.5 + p * 0.4, 0, PENALTY_Z - 3.2 + p * 2.55);
+
+            // Running legs + windup kick swing
+            if (p < 0.72) {
+                const swing = Math.sin(p * Math.PI * 6) * 0.65;
+                striker.userData.leftLegPivot.rotation.x = swing;
+                striker.userData.rightLegPivot.rotation.x = -swing;
+                striker.userData.leftArmPivot.rotation.x = -swing * 0.6;
+                striker.userData.rightArmPivot.rotation.x = swing * 0.6;
+            } else {
+                const wp = (p - 0.72) / 0.28;
+                striker.userData.leftLegPivot.rotation.x = 0.2;
+                striker.userData.rightLegPivot.rotation.x = 0.95 * wp; // Wind back kicking leg
+            }
+
+            if (p >= 1) {
+                striker.userData.rightLegPivot.rotation.x = -1.1; // Follow-through kick
+                launchShot();
+            }
+        } else if (phase === 'FLIGHT' && shot) {
+            phaseTimer += dt;
+            shot.progress += dt / shot.duration;
+            const p = Math.min(1.08, shot.progress);
+
+            const x = shot.startX + (shot.targetX - shot.startX) * p + Math.sin(p * Math.PI) * shot.curveAmount;
+            const y = shot.startY + (shot.targetY - shot.startY) * p + Math.sin(p * Math.PI) * shot.arcHeight;
+            const z = shot.startZ + (shot.targetZ - shot.startZ) * p;
+            ballMesh.position.set(x, Math.max(ballRadius, y), z);
+            ballMesh.rotation.x += dt * 14;
+            ballMesh.rotation.z += dt * (shot.type === 'curve' ? 16 : 6);
+
+            // Update trail
+            trailHistory.unshift({ x, y: Math.max(ballRadius, y), z });
+            if (trailHistory.length > trailMeshes.length) trailHistory.pop();
+            const trailColor = shot.type === 'golden' ? 0xfacc15 : (shot.type === 'power' ? 0xfb923c : (shot.type === 'curve' ? 0x38bdf8 : 0xffffff));
+            trailMeshes.forEach((tm, idx) => {
+                const pt = trailHistory[idx];
+                if (pt) {
+                    tm.position.set(pt.x, pt.y, pt.z);
+                    tm.material.color.setHex(trailColor);
+                    tm.material.opacity = (1 - idx / trailMeshes.length) * 0.42;
+                } else {
+                    tm.material.opacity = 0;
+                }
+            });
+
+            // Goal-line save detection
+            if (!shot.resolved && z >= GOAL_Z - 0.72) {
+                shot.resolved = true;
+                totalShots++;
+
+                const isDiving = keeperState.diveTimer > 0;
+                const reachX = isDiving ? 1.55 : 0.92;
+                const dx = Math.abs(x - keeperState.x);
+
+                if (dx <= reachX && y <= GOAL_H + 0.35) {
+                    // SAVED!
+                    saves++;
+                    combo++;
+                    if (combo > maxCombo) maxCombo = combo;
+                    const mult = Math.min(5, 1 + Math.floor(combo / 2));
+                    const isGolden = shot.type === 'golden';
+                    const basePts = isGolden ? 300 : (shot.type === 'power' ? 200 : 120);
+                    const pts = basePts * mult;
+                    score += pts;
+
+                    if (saves % 5 === 0) {
+                        round++;
+                        spawnCallout(`⚡ 第 ${round} 回合！球速提升`, '#34d399', 'text-xl sm:text-2xl');
+                    }
+
+                    sfx.playSave(isGolden);
+                    shakeTime = 0.16;
+                    shakeMag = isGolden ? 0.32 : 0.18;
+                    spawnCallout(isGolden ? `✨ 黃金神撲救 +${pts}` : `🧤 成功撲救 +${pts}`, isGolden ? '#fde047' : '#38bdf8');
+                    updateHUD();
+                } else {
+                    // GOAL CONCEDED
+                    conceded++;
+                    combo = 0;
+                    lives--;
+                    sfx.playGoalConceded();
+                    shakeTime = 0.28;
+                    shakeMag = 0.32;
+                    spawnCallout('💔 漏球進網！', '#f87171');
+                    updateHUD();
+                    if (lives <= 0) {
+                        setTimeout(finishMatch, 520);
+                        phase = 'DONE';
+                        return;
+                    }
+                }
+                phase = 'IDLE';
+                phaseTimer = 0.72;
+            }
+        } else if (phase === 'IDLE') {
+            phaseTimer -= dt;
+            if (phaseTimer <= 0) {
+                prepareNextShot();
+            }
+        }
+
+        renderer.render(scene, camera);
+    }
+
+    function loop(ts) {
+        if (!lastTime) lastTime = ts;
+        const dt = Math.min(0.05, (ts - lastTime) / 1000);
+        lastTime = ts;
+        update(dt);
+        requestAnimationFrame(loop);
+    }
+
+    // ---------------------------------------------------------
+    // 6. Controls (Keyboard, Touch Buttons & Direct Canvas Drag)
+    // ---------------------------------------------------------
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            if (state === 'PLAYING') {
+                e.preventDefault();
+                triggerDive();
+            } else if (state === 'GAMEOVER' && (e.code === 'Space' || e.code === 'Enter')) {
+                e.preventDefault();
+                window.startGame();
+            }
+        }
+        if (state === 'GAMEOVER' && e.code === 'Enter') window.startGame();
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    });
+
+    function bindHold(el, keyName) {
+        const down = (e) => { e.preventDefault(); keys[keyName] = true; el.classList.add('active'); };
+        const up = (e) => { e.preventDefault(); keys[keyName] = false; el.classList.remove('active'); };
+        el.addEventListener('touchstart', down, { passive: false });
+        el.addEventListener('touchend', up, { passive: false });
+        el.addEventListener('touchcancel', up, { passive: false });
+        el.addEventListener('mousedown', down);
+        el.addEventListener('mouseup', up);
+        el.addEventListener('mouseleave', up);
+    }
+    bindHold(document.getElementById('btnLeft'), 'left');
+    bindHold(document.getElementById('btnRight'), 'right');
+
+    const btnDive = document.getElementById('btnDive');
+    const onDivePress = (e) => {
+        e.preventDefault();
+        btnDive.classList.add('active');
+        triggerDive();
+        setTimeout(() => btnDive.classList.remove('active'), 110);
+    };
+    btnDive.addEventListener('touchstart', onDivePress, { passive: false });
+    btnDive.addEventListener('mousedown', onDivePress);
+
+    // Direct screen-aligned dragging on canvas (screen left -> -X, screen right -> +X)
+    container.addEventListener('touchstart', (e) => {
+        if (state !== 'PLAYING' || e.touches.length === 0) return;
+        pointerDragging = true;
+        pointerLastX = e.touches[0].clientX;
+    }, { passive: true });
+    container.addEventListener('touchmove', (e) => {
+        if (!pointerDragging || state !== 'PLAYING' || e.touches.length === 0) return;
+        const x = e.touches[0].clientX;
+        const dx = x - pointerLastX;
+        pointerLastX = x;
+        keeperState.x = Math.max(-GK_BOUND_X, Math.min(GK_BOUND_X, keeperState.x + dx * 0.028));
+    }, { passive: true });
+    container.addEventListener('touchend', () => { pointerDragging = false; }, { passive: true });
+
+    document.getElementById('startBtn').addEventListener('click', window.startGame);
+    document.getElementById('restartBtn').addEventListener('click', window.startGame);
+    document.getElementById('muteBtn').addEventListener('click', () => {
+        try { sfx.init(); sfx.toggleMute(); } catch (e) {}
+    });
+
+    window.onload = () => {
+        initThree();
+        requestAnimationFrame(loop);
+    };
+})();
+</script>
+</body>
+</html>
